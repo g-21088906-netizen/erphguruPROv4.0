@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>eRPH Guru v2.4 — Integrasi DSKP Import + Cetak + Hantar Penyemak</title>
+<style>
+:root{
+  --bg:#f6f9ff; --ink:#0b1b2b; --muted:#667085; --card:#fff; --bd:#e6eef8; --accent:#2563eb;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:ui-sans-serif,-apple-system,Segoe UI,Roboto,Helvetica,Arial}
+.container{max-width:1100px;margin:auto;padding:1rem}
+h1{margin:.2rem 0 1rem;font-size:1.4rem}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--radius);padding:1rem;box-shadow:0 8px 22px rgba(10,45,90,.06);margin-bottom:1rem}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center}
+label{display:flex;flex-direction:column;gap:.35rem;font-size:.95rem}
+input,select,textarea,button{font:inherit;padding:.6rem .8rem;border-radius:.6rem;border:1px solid var(--bd)}
+textarea{min-height:84px}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer}
+button.ghost{background:transparent;cursor:pointer}
+.hint{color:var(--muted);font-size:.9rem}
+small.hint{display:block;margin-top:.35rem}
+.badge{display:inline-block;padding:.2rem .5rem;border:1px solid var(--bd);border-radius:.5rem;background:#f8fafc}
+.tbl{border:1px solid var(--bd);border-radius:.6rem;overflow:auto}
+.tbl table{border-collapse:collapse;width:100%}
+.tbl th,.tbl td{padding:.55rem .6rem;border-bottom:1px solid var(--bd);text-align:left}
+.tbl th{background:#f1f5ff;position:sticky;top:0;z-index:1}
+.debug{font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;background:#0b1220;color:#d7e3ff;border-radius:.6rem;padding:.8rem;border:1px solid #14213d;max-height:220px;overflow:auto}
+.status{font-weight:700}
+.status.draft{color:#555}
+.status.sent{color:var(--accent)}
+.controls{display:flex;gap:.5rem;flex-wrap:wrap}
+.helpbox{background:#fff;border:1px solid #e7eefb;padding:.8rem;border-radius:8px}
+.print-wrap{border:1px solid #cfd8ea;border-radius:10px;padding:12px;background:#fff}
+.print-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:.6rem}
+.print-title h2{margin:0;font-size:1.05rem}
+.print-grid{display:grid;grid-template-columns:140px 1fr;gap:6px;border:1px solid #e5ecfa;border-radius:8px}
+.print-row{display:contents}
+.print-key{padding:.5rem .6rem;border-top:1px solid #e5ecfa;background:#f8fbff}
+.print-val{padding:.5rem .6rem;border-top:1px solid #e5ecfa}
+.meta-small{font-size:.85rem;color:var(--muted)}
+@media print{
+  body{background:#fff}
+  .no-print{display:none!important}
+  @page{size:A4;margin:14mm}
+  /* Only print the printWrap */
+  body *:not(.print-wrap):not(.print-wrap *){
+    display:none !important; visibility:hidden !important;
+  }
+  .print-wrap{box-shadow:none;border:none}
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>eRPH Guru — <span class="hint">v2.4 (DSKP Import + Cetak + Hantar Penyemak)</span></h1>
+
+  <!-- PROFIL -->
+  <section class="card">
+    <div class="row">
+      <label>Sekolah
+        <input id="school" placeholder="Contoh: SEKOLAH KEBANGSAAN CHICHA MENYABONG">
+      </label>
+      <label>Nama Guru
+        <input id="teacher" placeholder="Contoh: Cikgu Aisyah">
+      </label>
+      <label>Emel Guru
+        <input id="teacherEmail" type="email" placeholder="contoh@moe.edu.my">
+      </label>
+    </div>
+    <div class="row" style="margin-top:.6rem;align-items:center;justify-content:space-between">
+      <div class="meta-small">Profil disimpan dalam peranti (localStorage). Nama sekolah akan muncul pada cetakan.</div>
+      <div class="controls no-print">
+        <button id="btnExportProfile" class="ghost">Eksport Profil</button>
+        <button id="btnClearProfile" class="ghost">Kosongkan Profil</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- IMPORT DSKP -->
+  <section class="card">
+    <h3 style="margin-top:0">Import DSKP</h3>
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div class="row">
+        <label>Import DSKP (CSV)
+          <input id="fileDSKP" type="file" accept=".csv">
+        </label>
+        <button id="btnPasteDSKP" class="ghost">Tampal CSV…</button>
+        <button id="btnClearDSKP" class="ghost">Kosongkan DSKP</button>
+      </div>
+      <div>
+        <span class="badge">Status DSKP: <span id="lblInfoDSKP">Belum import</span></span>
+      </div>
+    </div>
+    <small class="hint">Disarankan kolum: <code>tahun, subjek, unit, tajuk, sk, sp</code>. Sokong koma, semikolon, tab dan petikan berganda.</small>
+
+    <div style="margin-top:.8rem">
+      <strong>Debug Import</strong>
+      <div id="debugDSKP" class="debug">— tiada log —</div>
+    </div>
+  </section>
+
+  <!-- BORANG RPH -->
+  <section class="card">
+    <h3 style="margin-top:0">Borang RPH</h3>
+    <div class="row">
+      <label>Tarikh
+        <input id="tarikh" type="date">
+      </label>
+      <label>Kelas
+        <input id="kelas" placeholder="cth: 2 Safa">
+      </label>
+      <label>Tahun
+        <select id="selTahun"></select>
+      </label>
+      <label>Subjek
+        <select id="selSubjek"></select>
+      </label>
+      <label>Unit
+        <select id="selUnit"></select>
+      </label>
+      <label>Tajuk
+        <select id="selTajuk"></select>
+      </label>
+      <label>Standard Kandungan (SK)
+        <select id="selSK"></select>
+      </label>
+      <label>Standard Pembelajaran (SP)
+        <select id="selSP"></select>
+      </label>
+    </div>
+
+    <div class="row" style="margin-top:.6rem">
+      <label>Masa Mula
+        <input id="tMul" type="time">
+      </label>
+      <label>Masa Tamat
+        <input id="tTam" type="time">
+      </label>
+      <label>Jenis Pentaksiran
+        <select id="assess">
+          <option>Formatif</option><option>Sumatif</option><option>Pemerhatian</option><option>Lisan</option><option>Bertulis</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row" style="margin-top:.6rem">
+      <label style="flex:1">Objektif PdPc
+        <textarea id="obj" placeholder="Pada akhir PdPc, murid dapat…"></textarea>
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:1">Aktiviti PdPc
+        <textarea id="aktiviti" placeholder="Langkah/aktiviti utama, kaedah, diferensiasi…"></textarea>
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:1">BBM / Sumber
+        <textarea id="bbm" placeholder="Buku teks, LKM, LCD, kad imbas, pautan dsb."></textarea>
+      </label>
+    </div>
+    <div class="row">
+      <label style="flex:1">Refleksi PdPc
+        <textarea id="refleksi" placeholder="Apa yang berkesan / penambahbaikan…"></textarea>
+      </label>
+    </div>
+
+    <div class="row" style="margin-top:.6rem;justify-content:space-between">
+      <div class="controls">
+        <button id="btnPrintRPH" class="ghost">Cetak RPH Sahaja</button>
+        <button id="btnRefresh" class="ghost">Segar Semula Pratonton</button>
+        <button id="btnExportRPH" class="ghost">Eksport RPH ke CSV</button>
+        <button id="btnSendReviewer" class="primary">Hantar ke Penyemak</button>
+      </div>
+      <div class="hint">Pratonton RPH di bawah akan ikut pilihan medan dan DSKP yang diimport.</div>
+    </div>
+  </section>
+
+  <!-- CETAK / PRATONTON -->
+  <section class="card">
+    <div class="print-wrap">
+      <div class="print-title">
+        <h2>Rekod Pengajaran Harian (RPH)</h2>
+        <div class="meta-small" id="metaTop">—</div>
+      </div>
+      <div class="print-grid">
+        <div class="print-row"><div class="print-key">Tarikh</div><div class="print-val" id="pTarikh">—</div></div>
+        <div class="print-row"><div class="print-key">Kelas & Subjek</div><div class="print-val" id="pKelas">—</div></div>
+        <div class="print-row"><div class="print-key">Masa</div><div class="print-val" id="pMasa">—</div></div>
+        <div class="print-row"><div class="print-key">Unit & Tajuk</div><div class="print-val" id="pUnit">—</div></div>
+        <div class="print-row"><div class="print-key">Standard Kandungan (SK)</div><div class="print-val" id="pSK">—</div></div>
+        <div class="print-row"><div class="print-key">Standard Pembelajaran (SP)</div><div class="print-val" id="pSP">—</div></div>
+        <div class="print-row"><div class="print-key">Objektif PdPc</div><div class="print-val" id="pObj">—</div></div>
+        <div class="print-row"><div class="print-key">Aktiviti PdPc</div><div class="print-val" id="pAkt">—</div></div>
+        <div class="print-row"><div class="print-key">BBM / Sumber</div><div class="print-val" id="pBBM">—</div></div>
+        <div class="print-row"><div class="print-key">Pentaksiran</div><div class="print-val" id="pPen">—</div></div>
+        <div class="print-row"><div class="print-key">Refleksi</div><div class="print-val" id="pRef">—</div></div>
+      </div>
+      <div class="meta-small" id="metaBtm" style="margin-top:.6rem">—</div>
+    </div>
+  </section>
+
+  <!-- HELP / APPS SCRIPT -->
+  <section class="card no-print">
+    <h3 style="margin-top:0">Panduan Penyemak & Integrasi (Google Sheets + Apps Script)</h3>
+    <div class="helpbox">
+      <p>Langkah ringkas untuk automatik notifikasi apabila penyemak menandakan RPH sebagai <strong>Disemak</strong>:</p>
+      <ol>
+        <li>Tekan <strong>Hantar ke Penyemak</strong> — fail CSV akan dimuat turun.</li>
+        <li>Buka <em>Google Sheets</em> dan <strong>File → Import</strong> fail CSV tersebut ke satu helaian (sheet). Pastikan lajur berikut ada: <code>id, tarikh, kelas, tahun, subjek, unit, tajuk, sk, sp, objektif, aktiviti, bbm, pentaksiran, masa_mula, masa_tamat, refleksi, teacher_email</code>.</li>
+        <li>Tambahkan satu lajur baru bernama: <code>Reviewed</code> (penyemak akan tulis "YA" bila selesai).</li>
+        <li>Buka <strong>Extensions → Apps Script</strong> dan tampal kod Apps Script yang disediakan di bawah. Simpan dan buat <em>Installable Trigger</em> untuk fungsi <code>onEditTrigger</code> (Event: On edit).</li>
+      </ol>
+      <details>
+        <summary>Kod Apps Script (copy → Apps Script editor)</summary>
+        <pre style="white-space:pre-wrap;background:#f3f6ff;padding:.6rem;border-radius:6px;border:1px solid #dfeafc;font-family:ui-monospace,Menlo,Consolas,monospace">
+/**
+ * Apps Script: Automatik hantar emel apabila penyemak menulis 'YA' pada lajur Reviewed
+ * Sesuaikan nilai COL_ID, COL_REVIEWED, COL_EMAIL mengikut susunan lajur anda.
+ */
+function onEditTrigger(e){
+  try{
+    const ss = e.source;
+    const sh = e.range.getSheet();
+    const sheetName = sh.getName(); // optionally check specific name
+    const editedCol = e.range.getColumn();
+    const editedRow = e.range.getRow();
+    // ---- tukar nombor lajur mengikut sheet anda ----
+    const COL_ID = 1;        // A
+    const COL_EMAIL = 17;    // Q (teacher_email) — sesuaikan
+    const COL_REVIEWED = 18; // R (Reviewed)
+    // ----------------------------------------------
+    if(editedCol !== COL_REVIEWED) return;
+    const newVal = String(sh.getRange(editedRow, editedCol).getValue()).trim().toLowerCase();
+    if(newVal === 'ya' || newVal === 'disemak' || newVal === 'checked'){
+      const teacherEmail = String(sh.getRange(editedRow, COL_EMAIL).getValue()).trim();
+      const rphId = sh.getRange(editedRow, COL_ID).getValue();
+      const reviewer = Session.getActiveUser().getEmail() || 'Penyemak';
+      const ts = new Date();
+      const subject = `eRPH ID ${rphId} — Telah Disemak`;
+      const body = `Salam,\n\nRPH anda (ID: ${rphId}) telah DISemak dan DISAHKAN oleh ${reviewer} pada ${ts}.\n\nSekiranya perlu pembetulan, sila hubungi penyemak.\n\n-- Sistem eRPH (Automatik)`;
+      if(teacherEmail){
+        MailApp.sendEmail(teacherEmail, subject, body);
+      }
+      // Append to log sheet
+      let logSheet = ss.getSheetByName('eRPH Log');
+      if(!logSheet){
+        logSheet = ss.insertSheet('eRPH Log');
+        logSheet.appendRow(['timestamp','rph_id','reviewer','action','teacher_email']);
+      }
+      logSheet.appendRow([ts, rphId, reviewer, 'reviewed', teacherEmail]);
+    }
+  }catch(err){
+    Logger.log('onEditTrigger error: ' + err);
+  }
+}
+        </pre>
+      </details>
+      <p class="meta-small">Jika sekolah menggunakan Google Classroom dan anda mahukan automasi penghantaran terus ke Classroom, saya boleh bantu sediakan skrip lanjut (memerlukan OAuth & kebenaran admin).</p>
+    </div>
+  </section>
+</div>
+
+<script>
+/* eRPH Guru v2.4
+   - Gabungan parser DSKP (flexible) + UI cetak v2.3
+   - Fungsi: import DSKP, debug log, dropdown cascade, preview, print (A4), export RPH CSV, send to reviewer (download)
+   - Penyimpanan: localStorage keys: erph_v24_profile, erph_v24_dskp
+*/
+
+// util
+const $ = id => document.getElementById(id);
+const today = ()=> new Date().toISOString().slice(0,10);
+const norm = s => String(s||'').trim();
+const uniq = arr => [...new Set(arr.filter(Boolean))];
+
+// KEYS
+const KEY_PROFILE = 'erph_v24_profile';
+const KEY_DSKP = 'erph_v24_dskp';
+
+// state
+let PROFILE = load(KEY_PROFILE) || {school:'', teacher:'', email:''};
+let DSKP_ROWS = load(KEY_DSKP) || []; // flat array of mapped rows
+let DEBUG_LOG = [];
+
+// init DOM defaults
+$('tarikh').value = today();
+$('tMul').value = '';
+$('tTam').value = '';
+
+// load profile to inputs
+function loadProfileToUI(){
+  $('school').value = PROFILE.school || '';
+  $('teacher').value = PROFILE.teacher || '';
+  $('teacherEmail').value = PROFILE.email || '';
+  renderPreview();
+}
+loadProfileToUI();
+
+// event: save profile on input
+['school','teacher','teacherEmail'].forEach(id=>{
+  $(id).addEventListener('input', ()=>{
+    PROFILE.school = $('school').value || '';
+    PROFILE.teacher = $('teacher').value || '';
+    PROFILE.email = $('teacherEmail').value || '';
+    save(KEY_PROFILE, PROFILE);
+    renderPreview();
+  });
+});
+
+// file import & paste & clear handlers
+$('fileDSKP').addEventListener('change', (ev)=>{
+  const f = ev.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=> {
+    try{
+      const txt = String(r.result || '');
+      handleImportDSKP(txt);
+    }catch(err){
+      logDebug('Import error: ' + err);
+      alert('Ralat semasa import. Sila semak format CSV.');
+    }
+  };
+  r.readAsText(f);
+});
+$('btnPasteDSKP').addEventListener('click', ()=>{
+  const t = prompt('Tampal kandungan CSV di sini (atau Cancel):');
+  if(t) handleImportDSKP(String(t||''));
+});
+$('btnClearDSKP').addEventListener('click', ()=>{
+  if(!confirm('Kosongkan semua data DSKP yang diimport?')) return;
+  DSKP_ROWS = [];
+  save(KEY_DSKP, DSKP_ROWS);
+  setDSKPStatus();
+  buildAllDropdowns(true);
+  logDebug('DSKP dibersihkan oleh pengguna.');
+});
+
+// export/import profile
+$('btnExportProfile').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(PROFILE,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='erph_profile.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+$('btnClearProfile').addEventListener('click', ()=>{
+  if(!confirm('Kosongkan profil (localStorage)?')) return;
+  PROFILE = {school:'', teacher:'', email:''};
+  save(KEY_PROFILE, PROFILE);
+  loadProfileToUI();
+  logDebug('Profil dikosongkan.');
+});
+
+// parse & import DSKP
+function handleImportDSKP(text){
+  // Normalize literal \r\n sequences that might be included as two characters
+  text = String(text || '').replace(/\\r\\n/g, '\r\n');
+  const {rows, delim, headers} = parseFlexibleCSV(text);
+  if(!rows.length){
+    alert('Tiada baris data ditemui dalam CSV.');
+    logDebug('Import: tiada baris ditemui.');
+    return;
+  }
+  const mapped = rows.map(mapDSKPRow).filter(r=>r.tahun && r.subjek && r.unit);
+  DSKP_ROWS = mapped;
+  save(KEY_DSKP, DSKP_ROWS);
+  setDSKPStatus(headers, delim, rows.length, mapped.length);
+  buildAllDropdowns(true);
+  logDebug(`Import siap. Delimiter: "${delim}". Baris: ${rows.length}. Diterima: ${mapped.length}. Header: ${headers.join(' | ')}`);
+  alert(`Import DSKP selesai: ${mapped.length} rekod diterima.`);
+}
+
+// flexible CSV parser (detect delim comma/semicolon/tab, handle quotes)
+function parseFlexibleCSV(text){
+  const allLines = text.split(/\r?\n/);
+  const lines = allLines.filter(l=>l.trim().length>0);
+  if(!lines.length) return {rows:[],delim:',',headers:[]};
+  const head = lines[0];
+  const counts = [
+    {d:',', c:(head.match(/,/g)||[]).length},
+    {d:';', c:(head.match(/;/g)||[]).length},
+    {d:'\t', c:(head.match(/\t/g)||[]).length}
+  ].sort((a,b)=>b.c-a.c);
+  const delim = counts[0].c>0? counts[0].d : ',';
+  const headers = splitRow(head,delim).map(h=>normaliseHeader(h));
+  const rows = [];
+  for(let i=1;i<lines.length;i++){
+    const cells = splitRow(lines[i],delim);
+    // If more cells than headers, join leftover to last cell
+    if(cells.length > headers.length){
+      const extra = cells.slice(headers.length-1).join(delim);
+      cells.splice(headers.length-1, cells.length-(headers.length-1), extra);
+    }
+    const obj = {};
+    headers.forEach((h,j)=> obj[h] = (cells[j]??'').trim());
+    rows.push(obj);
+  }
+  return {rows,delim,headers};
+}
+function splitRow(line,delim){
+  let out=[], cur='', q=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line[i];
+    if(ch === '"'){
+      if(q && line[i+1] === '"'){ cur += '"'; i++; }
+      else q = !q;
+    } else if(ch === delim && !q){
+      out.push(cur); cur='';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+function normaliseHeader(h){
+  h = String(h||'').trim().toLowerCase();
+  const map = {
+    'standard_kandungan':'sk','standard kandungan':'sk','standard kandungan (sk)':'sk',
+    'standard_pembelajaran':'sp','standard pembelajaran':'sp','standard pembelajaran (sp)':'sp'
+  };
+  return map[h] || h.replace(/\s+/g,'_').replace(/[^\w_]/g,'');
+}
+function mapDSKPRow(o){
+  const obj = {};
+  for(const [k,v] of Object.entries(o)){
+    obj[normaliseHeader(k)] = (v||'').trim();
+  }
+  const tahun = String(obj.tahun||'').trim();
+  const subjek = toTitle(obj.subjek||obj.subject||'');
+  const unit = toTitle(obj.unit||'');
+  const tajuk = toTitle(obj.tajuk||obj.title||'');
+  const sk = toTitle(obj.sk||obj.standard_kandungan||'');
+  const sp = toTitle(obj.sp||obj.standard_pembelajaran||'');
+  return {tahun,subjek,unit,tajuk,sk,sp};
+}
+function toTitle(s){ return String(s||'').replace(/\s+/g,' ').trim(); }
+
+// build dropdown cascade from DSKP_ROWS
+function setDSKPStatus(headers=[], delim=',', total=0, accepted=DSKP_ROWS.length){
+  const years = uniq(DSKP_ROWS.map(x=>x.tahun)).sort();
+  const subjects = uniq(DSKP_ROWS.map(x=>x.subjek)).sort((a,b)=>a.localeCompare(b,'ms'));
+  $('lblInfoDSKP').textContent = DSKP_ROWS.length? `Dimuatkan: ${DSKP_ROWS.length} rekod • Tahun: ${years.join(', ')||'—'} • Subjek: ${subjects.length}` : 'Belum import';
+}
+function buildAllDropdowns(reset){
+  fillOptions('selTahun', uniq(DSKP_ROWS.map(x=>x.tahun)).sort((a,b)=>+a-+b));
+  fillOptions('selSubjek', []);
+  fillOptions('selUnit', []);
+  fillOptions('selTajuk', []);
+  fillOptions('selSK', []);
+  fillOptions('selSP', []);
+  if(reset) { ['selSubjek','selUnit','selTajuk','selSK','selSP'].forEach(id=>$(id).value=''); }
+  buildCascade('selTahun');
+  renderPreview();
+}
+function fillOptions(id, arr){
+  const sel = $(id);
+  sel.innerHTML = '';
+  arr = arr || [];
+  arr.forEach(v=>{
+    const o = document.createElement('option'); o.value = v; o.textContent = v; sel.appendChild(o);
+  });
+  if(arr.length) sel.value = arr.includes(sel.value)? sel.value : arr[0];
+}
+function buildCascade(fromId){
+  const tahun = $('selTahun').value;
+  const byTahun = DSKP_ROWS.filter(x=>x.tahun===tahun);
+  if(!tahun || !byTahun.length){
+    ['selSubjek','selUnit','selTajuk','selSK','selSP'].forEach(id=>fillOptions(id,[]));
+    return;
+  }
+  fillIfNeeded('selSubjek', uniq(byTahun.map(x=>x.subjek)).sort((a,b)=>a.localeCompare(b,'ms')), fromId);
+  const subjek = $('selSubjek').value;
+  const bySubj = byTahun.filter(x=>x.subjek===subjek);
+  fillIfNeeded('selUnit', uniq(bySubj.map(x=>x.unit)).sort((a,b)=>a.localeCompare(b,'ms')), fromId);
+  const unit = $('selUnit').value;
+  const byUnit = bySubj.filter(x=>x.unit===unit);
+  fillIfNeeded('selTajuk', uniq(byUnit.map(x=>x.tajuk)).sort((a,b)=>a.localeCompare(b,'ms')), fromId);
+  const tajuk = $('selTajuk').value;
+  const byTajuk = byUnit.filter(x=>x.tajuk===tajuk);
+  fillIfNeeded('selSK', uniq(byTajuk.map(x=>x.sk)).sort((a,b)=>a.localeCompare(b,'ms')), fromId);
+  const sk = $('selSK').value;
+  const bySK = byTajuk.filter(x=>x.sk===sk);
+  fillIfNeeded('selSP', uniq(bySK.map(x=>x.sp)).sort((a,b)=>a.localeCompare(b,'ms')), fromId);
+}
+function fillIfNeeded(id, arr, fromId){
+  if(fromId){
+    const order=['selTahun','selSubjek','selUnit','selTajuk','selSK','selSP'];
+    if(order.indexOf(fromId) <= order.indexOf(id)) fillOptions(id, arr);
+  } else fillOptions(id, arr);
+}
+
+// attach change listeners for cascade
+['selTahun','selSubjek','selUnit','selTajuk','selSK','selSP'].forEach(id=>{
+  $(id).addEventListener('change', ()=>{ buildCascade(id); renderPreview(); });
+});
+
+// refresh on various inputs
+['tarikh','kelas','tMul','tTam','assess','obj','aktiviti','bbm','refleksi'].forEach(id=>{
+  $(id).addEventListener('input', renderPreview);
+});
+$('btnRefresh').addEventListener('click', renderPreview);
+
+// print RPH only
+$('btnPrintRPH').addEventListener('click', ()=>{
+  window.print();
+});
+
+// export single RPH to CSV (download)
+$('btnExportRPH').addEventListener('click', ()=>{
+  const csv = buildRPHCSVRow();
+  if(!csv) return alert('Sila lengkapkan medan RPH sebelum eksport.');
+  const blob = new Blob([csvToText([Object.keys(csv).map(k=>k), Object.values(csv)])], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `eRPH_${csv.id || new Date().toISOString().slice(0,10)}.csv`; a.click();
+  URL.revokeObjectURL(url);
+  logDebug('RPH dieksport ke CSV (muat turun).');
+});
+
+// Send to reviewer -> download CSV + show instruction modal (simple)
+$('btnSendReviewer').addEventListener('click', ()=>{
+  const csvObj = buildRPHCSVRow();
+  if(!csvObj) return alert('Sila lengkapkan medan RPH sebelum menghantar ke penyemak.');
+  // include an id
+  if(!csvObj.id) csvObj.id = 'RPH-' + Date.now();
+  const csvText = csvToText([Object.keys(csvObj).map(k=>k), Object.values(csvObj)]);
+  const blob = new Blob([csvText], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${csvObj.id}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  logDebug(`RPH (${csvObj.id}) disediakan untuk hantar ke penyemak (muat turun).`);
+  alert('Fail CSV RPH dimuat turun. Sila muat naik ke Google Sheets/templat penyemak. Rujuk bahagian Panduan di bawah untuk langkah automasi notifikasi.');
+});
+
+// build csv row object (key-value)
+function buildRPHCSVRow(){
+  const tarikh = $('tarikh').value || '';
+  const kelas = norm($('kelas').value) || '';
+  const tahun = $('selTahun').value || '';
+  const subjek = $('selSubjek').value || '';
+  const unit = $('selUnit').value || '';
+  const tajuk = $('selTajuk').value || '';
+  const sk = $('selSK').value || '';
+  const sp = $('selSP').value || '';
+  const objTxt = norm($('obj').value) || '';
+  const akt = norm($('aktiviti').value) || '';
+  const bbm = norm($('bbm').value) || '';
+  const ref = norm($('refleksi').value) || '';
+  const pen = $('assess').value || '';
+  const tm = $('tMul').value || '';
+  const tt = $('tTam').value || '';
+  if(!tarikh || !kelas || !subjek) return null;
+  const id = 'RPH-' + (new Date().toISOString().replace(/[:.]/g,''));
+  return {
+    id, tarikh, kelas, tahun, subjek, unit, tajuk, sk, sp,
+    objektif: objTxt, aktiviti: akt, bbm, pentaksiran: pen,
+    masa_mula: tm, masa_tamat: tt, refleksi: ref, teacher_email: PROFILE.email || ''
+  };
+}
+
+// convert row(s) to CSV text (array of arrays or array of objects)
+function csvToText(data){
+  // if first element is header row (array), support [headerRow, dataRow]
+  if(Array.isArray(data) && data.length && Array.isArray(data[0])){
+    // join rows
+    return data.map(r => r.map(cell => csvEscape(String(cell||''))).join(',')).join('\r\n');
+  }
+  // if object
+  if(typeof data === 'object' && !Array.isArray(data)){
+    const keys = Object.keys(data);
+    const vals = keys.map(k=>data[k]);
+    return keys.map(k=>csvEscape(k)).join(',') + '\r\n' + vals.map(v=>csvEscape(String(v||''))).join(',');
+  }
+  return '';
+}
+function csvEscape(s){
+  if(s.includes('"') || s.includes(',') || s.includes('\n') || s.includes('\r')){
+    return '"' + s.replace(/"/g,'""') + '"';
+  }
+  return s;
+}
+
+// render preview (print area)
+function renderPreview(){
+  const tarikh = $('tarikh').value || '—';
+  const kelas = norm($('kelas').value) || '—';
+  const tahun = $('selTahun').value || '—';
+  const subjek = $('selSubjek').value || '—';
+  const unit = $('selUnit').value || '—';
+  const tajuk = $('selTajuk').value || '—';
+  const sk = $('selSK').value || '—';
+  const sp = $('selSP').value || '—';
+  const objTxt = norm($('obj').value) || '—';
+  const akt = norm($('aktiviti').value) || '—';
+  const bbm = norm($('bbm').value) || '—';
+  const ref = norm($('refleksi').value) || '—';
+  const pen = $('assess').value || '—';
+  const tm = $('tMul').value || '—';
+  const tt = $('tTam').value || '—';
+  $('metaTop').textContent = `${PROFILE.school || '—'} • ${PROFILE.teacher || '—'} ${PROFILE.email? ' • '+PROFILE.email:''}`;
+  $('pTarikh').textContent = tarikh;
+  $('pKelas').textContent = `Kelas: ${kelas}\nSubjek: ${subjek} (Tahun ${tahun})`;
+  $('pMasa').textContent = `${tm} – ${tt}`;
+  $('pUnit').textContent = `Unit: ${unit}\nTajuk: ${tajuk}`;
+  $('pSK').textContent = sk;
+  $('pSP').textContent = sp;
+  $('pObj').textContent = objTxt;
+  $('pAkt').textContent = akt;
+  $('pBBM').textContent = bbm;
+  $('pPen').textContent = pen;
+  $('pRef').textContent = ref;
+  $('metaBtm').textContent = `Disediakan oleh ${PROFILE.teacher || '—'} • ${new Date().toLocaleString('ms-MY',{dateStyle:'medium',timeStyle:'short'})}`;
+}
+
+// localStorage helpers
+function save(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ console.error('save err',e); } }
+function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+
+// debug log
+function logDebug(s){
+  const t = new Date().toLocaleTimeString('ms-MY');
+  DEBUG_LOG.unshift(`${t} ${s}`);
+  DEBUG_LOG = DEBUG_LOG.slice(0,400);
+  $('debugDSKP').textContent = DEBUG_LOG.join('\n');
+}
+
+// initial load DSKP state
+setDSKPStatus();
+buildAllDropdowns(true);
+
+// small UX: when user changes selTahun or selSubjek, cascade
+$('selTahun').addEventListener('change', ()=>{ buildCascade('selTahun'); renderPreview(); });
+$('selSubjek').addEventListener('change', ()=>{ buildCascade('selSubjek'); renderPreview(); });
+$('selUnit').addEventListener('change', ()=>{ buildCascade('selUnit'); renderPreview(); });
+
+// auto-save DSKP when DSKP_ROWS changes (we saved in importer)
+// but on load, render preview
+renderPreview();
+
+</script>
+</body>
+</html>
